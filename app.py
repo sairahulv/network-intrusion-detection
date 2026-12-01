@@ -1,72 +1,94 @@
-
 import streamlit as st
 import pandas as pd
+from model import train_model
 
 st.set_page_config(
-    page_title="Cyber Security Analytics",
+    page_title="Cybersecurity Analytics",
     page_icon="🛡️",
     layout="wide"
 )
 
-st.title("🛡️ Cybersecurity Analytics Platform")
-st.subheader("Network Intrusion Prediction & Threat Prioritization")
+@st.cache_resource
+def load_model():
+    return train_model()
 
-st.sidebar.title("Navigation")
+model, dataset, accuracy = load_model()
+
+st.title("🛡️ Cybersecurity Analytics Platform")
+st.caption("Machine Learning-Based Network Intrusion Prediction")
+
 page = st.sidebar.radio(
-    "Select Page",
+    "Navigation",
     ["Dashboard", "Intrusion Prediction", "About"]
 )
 
 if page == "Dashboard":
     st.header("Security Dashboard")
 
-    col1, col2, col3 = st.columns(3)
+    total = len(dataset)
+    intrusions = int(dataset["intrusion"].sum())
+    normal = total - intrusions
 
-    col1.metric("Total Records", "10,000")
-    col2.metric("Intrusions Detected", "7,246")
-    col3.metric("Normal Traffic", "2,754")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Total Records", f"{total:,}")
+    c2.metric("Intrusions", f"{intrusions:,}")
+    c3.metric("Normal Traffic", f"{normal:,}")
 
-    st.subheader("Threat Overview")
+    st.metric("Model Accuracy", f"{accuracy * 100:.2f}%")
 
-    data = pd.DataFrame({
-        "Category": ["High Risk", "Medium Risk", "Low Risk"],
-        "Count": [4084, 2100, 1062]
-    })
+    st.subheader("Network Traffic Distribution")
+    st.bar_chart(
+        dataset["intrusion"].value_counts().rename(
+            index={0: "Normal", 1: "Intrusion"}
+        )
+    )
 
-    st.bar_chart(data.set_index("Category"))
+    st.subheader("Threat Prioritization")
+    st.write("High-risk network activity requires immediate attention.")
 
 elif page == "Intrusion Prediction":
-    st.header("Network Intrusion Prediction")
+    st.header("Analyze Network Traffic")
 
     duration = st.number_input("Connection Duration", 0, 10000, 350)
     packets = st.number_input("Number of Packets", 0, 100000, 2500)
     bytes_sent = st.number_input("Bytes Sent", 0, 10000000, 150000)
     failed_logins = st.number_input("Failed Logins", 0, 100, 12)
     port = st.number_input("Port Number", 0, 65535, 22)
-    connections = st.number_input("Number of Connections", 0, 1000, 40)
+    connections = st.number_input("Connections", 0, 1000, 40)
     unusual_activity = st.slider("Unusual Activity", 0.0, 1.0, 0.92)
 
-    if st.button("Analyze Network Traffic"):
-        score = (
-            (failed_logins / 20) * 0.35
-            + unusual_activity * 0.40
-            + min(connections / 100, 1) * 0.15
-            + (1 if port in [22, 23, 3389] else 0) * 0.10
-        )
+    if st.button("Predict Intrusion"):
+        traffic = pd.DataFrame([{
+            "duration": duration,
+            "packets": packets,
+            "bytes_sent": bytes_sent,
+            "failed_logins": failed_logins,
+            "port": port,
+            "connections": connections,
+            "unusual_activity": unusual_activity
+        }])
 
-        if score >= 0.65:
-            st.error("⚠️ HIGH RISK - Suspicious Traffic")
-        elif score >= 0.35:
-            st.warning("MEDIUM RISK - Review Traffic")
+        prediction = model.predict(traffic)[0]
+        probability = model.predict_proba(traffic)[0][1]
+
+        st.metric("Intrusion Probability", f"{probability * 100:.2f}%")
+
+        if prediction == 1:
+            if probability >= 0.75:
+                st.error("HIGH RISK - Intrusion Detected")
+            else:
+                st.warning("MEDIUM RISK - Suspicious Traffic")
         else:
-            st.success("NORMAL - Low Risk Traffic")
+            st.success("LOW RISK - Normal Traffic")
 
 elif page == "About":
-    st.header("About This Project")
-    st.write(
-        "This project aims to detect network intrusions "
-        "and prioritize cybersecurity threats using "
-        "machine learning and network traffic analytics."
-    )
-    st.info("Developed as an Engineering Project.")
-  
+    st.header("About the Project")
+    st.write("""
+    This platform uses a Random Forest machine learning
+    model to predict network intrusions using synthetic
+    network traffic data.
+
+    It also provides security analytics and threat
+    prioritization to support cybersecurity monitoring.
+    """)
+    
